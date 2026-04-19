@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoVolt Mobile</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  margin: 0;
+  font-family: 'Segoe UI', sans-serif;
+  background: linear-gradient(135deg,#020617,#0a0f2c);
+  color: white;
+}
+
+/* HEADER */
+header {
+  text-align: center;
+  padding: 15px;
+  font-size: 22px;
+  font-weight: bold;
+  background: #050816;
+  box-shadow: 0 0 15px #00aaff;
+}
+
+/* CARD */
+.card {
+  margin: 15px;
+  padding: 15px;
+  border-radius: 15px;
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 20px rgba(0,170,255,0.2);
+  animation: fadeIn 0.6s ease;
+}
+
+@keyframes fadeIn {
+  from {opacity:0; transform:translateY(10px);}
+  to {opacity:1;}
+}
+
+/* INPUT */
+input {
+  width: 100%;
+  padding: 10px;
+  margin: 6px 0;
+  border-radius: 10px;
+  border: none;
+}
+
+/* BUTTON */
+button {
+  width: 100%;
+  padding: 10px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 10px;
+  background: #00aaff;
+  color: white;
+  font-size: 14px;
+  box-shadow: 0 0 10px #00aaff;
+}
+
+button:hover {
+  background: #008ecc;
+}
+
+/* LIST */
+.appliance {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #0d1126;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* EFFICIENCY */
+.eff {
+  text-align: center;
+  padding: 10px;
+  border-radius: 10px;
+  margin-top: 10px;
+}
+
+/* MOBILE NAV */
+nav {
+  position: fixed;
+  bottom: 0;
+  width: 100%;
+  background: #050816;
+  display: flex;
+  justify-content: space-around;
+  padding: 10px 0;
+}
+
+nav button {
+  width: auto;
+  background: none;
+  box-shadow: none;
+  color: #00aaff;
+}
+
+canvas {
+  margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<header>⚡ EcoVolt Mobile</header>
+
+<div class="card">
+<h3>Energy Calculator</h3>
+<input id="name" placeholder="Appliance Name">
+<input id="power" placeholder="Watts">
+<input id="hours" placeholder="Hours/day">
+<input id="tariff" placeholder="₹/kWh">
+
+<button onclick="calculate()">Calculate</button>
+<button onclick="add()">Add to Tracker</button>
+
+<p id="output"></p>
+</div>
+
+<div class="card">
+<h3>Tracker</h3>
+<div id="list"></div>
+<canvas id="chart"></canvas>
+<p id="summary"></p>
+</div>
+
+<div class="card">
+<h3>AI Recommendations</h3>
+<p id="ai"></p>
+</div>
+
+<div class="card">
+<h3>Budget Planner</h3>
+<input id="budget" placeholder="Budget ₹">
+<button onclick="plan()">Plan</button>
+<p id="plan"></p>
+</div>
+
+<div class="card">
+<h3>Efficiency</h3>
+<div id="eff" class="eff"></div>
+</div>
+
+<nav>
+<button onclick="scrollTo(0,0)">Home</button>
+<button onclick="window.scrollTo(0,300)">Tracker</button>
+<button onclick="window.scrollTo(0,700)">AI</button>
+</nav>
+
+<script>
+let data = JSON.parse(localStorage.getItem("eco")) || [];
+let last = null;
+let chart;
+
+function calculate(){
+  let p=power.value, h=hours.value, t=tariff.value;
+  let kwh=(p*h*30)/1000;
+  let bill=kwh*t;
+
+  last={name:name.value,kwh,bill};
+
+  output.innerHTML=`Units: ${kwh.toFixed(2)} | ₹${bill.toFixed(2)}`;
+}
+
+function add(){
+  if(!last) return alert("Calculate first");
+  data.push(last);
+  save();
+  render();
+}
+
+function render(){
+  list.innerHTML="";
+  let labels=[],values=[];
+  let total=0;
+
+  data.forEach((d,i)=>{
+    total+=d.kwh;
+    labels.push(d.name);
+    values.push(d.kwh);
+
+    list.innerHTML+=`
+    <div class="appliance">
+      ${d.name} (${d.kwh.toFixed(1)}kWh)
+      <button onclick="remove(${i})">X</button>
+    </div>`;
+  });
+
+  summary.innerHTML=`Total: ${total.toFixed(2)} kWh`;
+
+  // Chart
+  if(chart) chart.destroy();
+  chart=new Chart(document.getElementById("chart"),{
+    type:"bar",
+    data:{
+      labels:labels,
+      datasets:[{data:values}]
+    }
+  });
+
+  // Efficiency
+  if(total<100) eff.innerHTML="🟢 Low";
+  else if(total<300) eff.innerHTML="🟡 Medium";
+  else eff.innerHTML="🔴 High";
+
+  aiSuggest(total);
+}
+
+function remove(i){
+  data.splice(i,1);
+  save();
+  render();
+}
+
+function save(){
+  localStorage.setItem("eco",JSON.stringify(data));
+}
+
+function plan(){
+  let b=budget.value;
+  let t=tariff.value||8;
+  let k=b/t;
+
+  plan.innerHTML=
+  `Allowed: ${k.toFixed(1)} kWh<br>
+   AC: ${(k*0.5).toFixed(1)}<br>
+   Lights: ${(k*0.1).toFixed(1)}`;
+}
+
+/* AI LOGIC */
+function aiSuggest(total){
+  let msg="";
+  if(total>300){
+    msg="⚠ High usage! Reduce AC hours & switch to LED.";
+  } else if(total>150){
+    msg="Moderate usage. Try avoiding standby power.";
+  } else {
+    msg="Great! You are energy efficient.";
+  }
+  ai.innerHTML=msg;
+}
+
+render();
+</script>
+
+</body>
+</html>
